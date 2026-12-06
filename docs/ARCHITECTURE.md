@@ -230,3 +230,8 @@ Wąskie WWW i APK używają panelu z prawej. Ekrany zachowują czytelny fokus,
 etykiety, obsługę klawiatury, kontrast, cele dotykowe i safe area. Systemowy
 Wstecz współpracuje z ochroną niezapisanych formularzy. Stan błędu lub
 synchronizacji pozostaje czytelny bez rozpoznawania koloru.
+
+W APK od Androida 11 natywny kontener widoku uwzględnia łącznie paski
+systemowe, wycięcie ekranu i klawiaturę. Na starszym Androidzie przestrzeń
+dla tych elementów wyznacza system, a okno dopasowuje się do klawiatury
+przez `adjustResize`.

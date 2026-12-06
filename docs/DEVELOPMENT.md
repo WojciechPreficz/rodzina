@@ -325,6 +325,10 @@ pozostaje w module cykliczności.
 
 Aktualne CI sprawdzaj dla konkretnego commita.
 
+- [ ] Klawiatura w fizycznym APK. Na ekranie logowania przejdź z pola e-mail
+      do hasła. W „Obiadach” dodaj i edytuj danie, przewiń do składników i
+      przycisku „Zapisz”. Sprawdź brak pustego pasa nad klawiaturą oraz powrót
+      pełnej wysokości widoku po schowaniu jej systemowym Wstecz.
 - [ ] Usuwanie kont na WWW przy 390/1280 px. Scenariusze uprawnień, błędów,
       offline, utraty odpowiedzi i czyszczenia danych jak w odbiorze telefonu
       oraz czyszczenie po usunięciu konta w drugiej karcie.

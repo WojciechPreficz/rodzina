@@ -14,6 +14,7 @@ const config: CapacitorConfig = {
   server: { androidScheme: 'https' },
   plugins: {
     App: { disableBackButtonHandler: false },
+    SystemBars: { insetsHandling: 'disable' },
     RodzinaApi: { apiOrigin },
     LocalNotifications: { smallIcon: 'ic_stat_reminder', iconColor: '#228be6' },
   },

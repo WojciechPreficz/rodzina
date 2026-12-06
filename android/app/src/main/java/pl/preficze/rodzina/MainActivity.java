@@ -1,10 +1,13 @@
 package pl.preficze.rodzina;
 
-import com.getcapacitor.BridgeActivity;
+import android.os.Build;
 import android.os.Bundle;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
+import android.view.View;
 import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     @Override
@@ -15,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(RodzinaUpdatesPlugin.class);
         registerPlugin(RodzinaOcrPlugin.class);
         super.onCreate(savedInstanceState);
+        applyContentInsets();
         synchronized (AlarmStore.LOCK) {
             try {
                 new SystemAlarmScheduler(this).reconcile(java.util.Collections.emptySet());
@@ -22,14 +26,25 @@ public class MainActivity extends BridgeActivity {
                 android.util.Log.w("RodzinaAlarms", "System alarm startup reconciliation failed");
             }
         }
-        android.view.View content = findViewById(android.R.id.content);
+        // BridgeActivity forwards the launch intent; LocalNotifications retains its action for JS.
+    }
+
+    private void applyContentInsets() {
+        // Before Android 11 the window fits system bars and adjustResize handles the keyboard.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return;
+        }
+
+        // SystemBars inset handling is disabled so only this container accounts for the IME.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        View content = findViewById(android.R.id.content);
         ViewCompat.setOnApplyWindowInsetsListener(content, (view, windowInsets) -> {
-            Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            Insets keyboard = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
-            view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, keyboard.bottom));
+            Insets safeArea = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime()
+            );
+            view.setPadding(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom);
             return WindowInsetsCompat.CONSUMED;
         });
         ViewCompat.requestApplyInsets(content);
-        // BridgeActivity forwards the launch intent; LocalNotifications retains its action for JS.
     }
 }
