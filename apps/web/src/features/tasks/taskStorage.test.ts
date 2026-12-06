@@ -11,7 +11,8 @@ import {
 } from '../../offline/testing.js';
 import { readFileSync } from 'node:fs';
 import { IDBObjectStore } from 'fake-indexeddb';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OFFLINE_REPLAY_MAX_AGE_MS } from '@rodzina/shared';
 import { readTaskData, updateTaskData } from './taskStorage.js';
 import { importTasks } from './taskRecovery.js';
 import { TASK_STORAGE_KEY } from './taskOffline.js';
@@ -33,10 +34,12 @@ function seed() {
   for (const [key, value] of Object.entries(source())) localStorage.setItem(key, value);
   localStorage.setItem(contact.key, JSON.stringify(contact.value));
 }
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(fixture.referenceTime);
+});
 afterEach(() => vi.restoreAllMocks());
 describe('O.4 legacy import', () => {
   it('atomically takes over O.4, preserves review, times and discards, and keeps only the confirmed base in cache', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(fixture.referenceTime);
     seed();
     await recoverLegacyData();
     await activateOfflineAccount(fixture.accountId);
@@ -73,7 +76,6 @@ describe('O.4 legacy import', () => {
     expect(await readTaskData(fixture.accountId)).toEqual(original);
   });
   it('requires explicit exclusivity, preserves raw sources until import can run, and keeps IDs, timestamps, discards and contacts time', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(fixture.referenceTime);
     seed();
     expect(await needsLegacyRecovery()).toBe(true);
     expect(localStorage.getItem(journalKey())).toBe(source()[journalKey()]);
@@ -89,9 +91,9 @@ describe('O.4 legacy import', () => {
     expect(await readTaskData(fixture.accountId)).toEqual(expected);
   });
   it.each(['staged', 'committed', 'verified'])(
-    'resumes an interrupted %s import without replaying or losing work',
+    'resumes an interrupted %s import with expired changes without losing work',
     async (phase) => {
-      vi.spyOn(Date, 'now').mockReturnValue(fixture.referenceTime);
+      vi.mocked(Date.now).mockReturnValue(fixture.referenceTime + OFFLINE_REPLAY_MAX_AGE_MS + 1);
       seed();
       const original = IDBObjectStore.prototype.put;
       let fired = false;
@@ -113,12 +115,21 @@ describe('O.4 legacy import', () => {
       await closeDatabase();
       await recoverLegacyData();
       await activateOfflineAccount(fixture.accountId);
-      expect(await readTaskData(fixture.accountId)).toEqual(importTasks(source(), fixture.accountId));
+      const imported = await readTaskData(fixture.accountId);
+      expect(imported).toEqual(importTasks(source(), fixture.accountId));
+      const operation = JSON.parse(source()[journalKey()]!);
+      expect(imported.operations).toEqual([
+        expect.objectContaining({
+          id: operation.id,
+          submittedAt: operation.submittedAt,
+          status: 'needs-review',
+          reason: 'expired',
+        }),
+      ]);
       expect(await transact('readonly', async (tx) => requestValue(tx.objectStore('migration').getAll()))).toEqual([]);
     },
   );
   it('resumes cleanup after verified import even when some legacy keys were already removed', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(fixture.referenceTime);
     seed();
     const remove = Storage.prototype.removeItem;
     let removed = 0;

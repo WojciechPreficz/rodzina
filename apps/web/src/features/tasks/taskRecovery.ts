@@ -43,4 +43,6 @@ export const recoverTasks = createRecordRecovery(
   },
   (tx, value) =>
     tx.commitSnapshot('tasks', taskCache.parseCache(value), { engine: 'legacy-idb', budgetError: taskBudgetError }),
+  // Verify the stored snapshot after the same validation used to write it.
+  { normalize: taskCache.parseCache },
 );

@@ -2,7 +2,7 @@ import { recoverLegacyData } from './legacyRecovery.js';
 import { registerApplicationStores } from '../accountAdapters.js';
 import './testSetup.js';
 import { readFileSync } from 'node:fs';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { QueryClient, onlineManager } from '@tanstack/react-query';
 import { IDBObjectStore } from 'fake-indexeddb';
 import { clearAccountData } from '../accountStorage.js';
@@ -19,6 +19,7 @@ import { accountDatabaseName } from './accountDatabases.js';
 
 const fixture = JSON.parse(readFileSync('test-fixtures/offline/legacy-valid.json', 'utf8')) as {
   accountId: string;
+  referenceTime: number;
   entries: { key: string; value: unknown }[];
 };
 const account = fixture.accountId;
@@ -36,6 +37,9 @@ async function upgrade() {
   await takeOverShopping();
   await updateTaskData(account, () => {});
 }
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(fixture.referenceTime);
+});
 afterEach(() => {
   onlineManager.setOnline(true);
   vi.restoreAllMocks();
