@@ -64,7 +64,7 @@ function setup(
   path = '/zadania/10000000-0000-4000-8000-000000000011',
   initial = [task],
   failPatch = false,
-  override?: (url: string, method: string, data: Record<string, unknown>) => object | Response | undefined,
+  override?: (url: string, method: string, data: Record<string, unknown>) => object | Promise<Response> | undefined,
 ) {
   let items = [...initial];
   let lists = [
@@ -82,7 +82,7 @@ function setup(
     const url = rawUrl.split('?operationId=')[0]!;
     const method = init?.method ?? 'GET';
     const data = init?.body ? JSON.parse(String(init.body)) : {};
-    const custom = override?.(url, method, data);
+    const custom = await override?.(url, method, data);
     if (custom) return custom instanceof Response ? custom : new Response(JSON.stringify({ ok: true, ...custom }));
     if (url === '/api/auth/me') return new Response(JSON.stringify(session));
     if (failPatch && method === 'PATCH')
@@ -296,6 +296,87 @@ describe('tasks UI', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Usuń' }));
     expect(await within(dialog).findByText(/Nie udało się usunąć/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Zrobione (1)' })).toBeInTheDocument();
+  });
+  it('keeps the task editor and its draft visible when a deletion is rejected', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let rejectDeletion!: (response: Response) => void;
+    const pendingDeletion = new Promise<Response>((resolve) => {
+      rejectDeletion = resolve;
+    });
+    const fetchMock = setup(`/zadania/${list.id}?zadanie=${task.id}`, [task], false, (_url, method) =>
+      method === 'DELETE' ? pendingDeletion : undefined,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Edytuj zadanie' });
+    const title = await within(dialog).findByRole('textbox', { name: /^Tytuł$/ });
+    fireEvent.change(title, { target: { value: 'Szkic formularza' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Usuń zadanie' }));
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true);
+      expect(screen.queryByRole('article', { name: task.title })).not.toBeInTheDocument();
+    });
+    expect(dialog).toBeVisible();
+    expect(title).toHaveValue('Szkic formularza');
+    const message = 'Nie udało się usunąć zadania.';
+    rejectDeletion(new Response(JSON.stringify({ error: { message } }), { status: 409 }));
+    expect((await within(dialog).findByText(message)).closest('[role="alert"]')).toBeVisible();
+    expect(title).toHaveValue('Szkic formularza');
+    expect(screen.getByRole('article', { name: task.title })).toBeInTheDocument();
+  });
+  it('identifies completed and next occurrences even when their deadlines match', async () => {
+    const plannedDate = '2026-12-15';
+    const plannedTime = '19:00';
+    const recurring: Task = {
+      ...task,
+      dueDate: plannedDate,
+      dueTime: plannedTime,
+      recurrence: {
+        seriesId: crypto.randomUUID(),
+        seriesVersion: 0,
+        sequence: 0,
+        plannedDate,
+        plannedTime,
+        state: 'active',
+        closedAt: null,
+        closedBy: null,
+        version: 0,
+      },
+    };
+    const closedAt = Date.now();
+    const done: Task = {
+      ...recurring,
+      isDone: true,
+      doneAt: closedAt,
+      doneBy: session.user.id,
+      recurrence: {
+        ...recurring.recurrence!,
+        state: 'done',
+        seriesVersion: 1,
+        version: 1,
+        closedAt,
+        closedBy: session.user.id,
+      },
+    };
+    const next: Task = {
+      ...recurring,
+      id: crypto.randomUUID(),
+      recurrence: { ...recurring.recurrence!, seriesVersion: 1, sequence: 1 },
+    };
+    let completed = false;
+    setup(`/zadania/${list.id}`, [recurring], false, (url, method) => {
+      if (method === 'PATCH') {
+        completed = true;
+        return { task: done };
+      }
+      if (completed && url === '/api/tasks/snapshot') return { lists: [list], items: { [list.id]: [done, next] } };
+    });
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Zrobione: Kupić farbę' }));
+    expect(await screen.findByText('Zadanie wykonane. Następne wystąpienie: 15.12.2026, 19:00.')).toHaveAttribute(
+      'role',
+      'status',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Zrobione (1)' }));
+    await waitFor(() => expect(screen.getByText('↻ Seria · Wykonane wystąpienie')).toBeVisible());
+    expect(screen.getByText('↻ Seria · Kolejne wystąpienie')).toBeVisible();
   });
   it('sorts the default list first and shows member avatars only on shared lists', async () => {
     setup('/zadania');

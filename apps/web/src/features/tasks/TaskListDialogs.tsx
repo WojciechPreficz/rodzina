@@ -129,16 +129,23 @@ export function TaskListDialogs({
             onSave={actions.saveTask}
           />
         )}
-        {editedTask && (
-          <Button
-            mt="md"
-            color="red.9"
-            variant="subtle"
-            disabled={data.remove.isPending || data.update.isPending}
-            onClick={() => actions.deleteTask(editedTask.id)}
-          >
-            {t.remove}
-          </Button>
+        {editedTask && editedTask.recurrence?.state !== 'active' && (
+          <Stack mt="md" align="start" gap="xs">
+            {data.remove.variables?.id === editedTask.id && data.remove.error && (
+              <Alert color="red" role="alert">
+                {data.remove.error.message}
+              </Alert>
+            )}
+            <Button
+              color="red.9"
+              variant="subtle"
+              loading={data.remove.isPending}
+              disabled={data.update.isPending}
+              onClick={() => actions.deleteTask(editedTask)}
+            >
+              {t.remove}
+            </Button>
+          </Stack>
         )}
       </Modal>
     </>

@@ -64,8 +64,10 @@ export function TaskRow({
               {task.recurrence.state === 'skipped'
                 ? 'Pominięto'
                 : task.recurrence.state === 'done'
-                  ? 'Wykonano'
-                  : 'Jedno aktywne wystąpienie'}
+                  ? 'Wykonane wystąpienie'
+                  : task.recurrence.sequence > 0
+                    ? 'Kolejne wystąpienie'
+                    : 'Pierwsze wystąpienie'}
             </Text>
           )}
           {task.dueDate && (

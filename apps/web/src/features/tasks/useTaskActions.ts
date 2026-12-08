@@ -20,12 +20,14 @@ export function useTaskActions(
   const [settingsOpened, setSettingsOpened] = useState(false);
   const [clearingDone, setClearingDone] = useState(false);
   const [actionError, setActionError] = useState<string>();
+  const [completedOccurrenceId, setCompletedOccurrenceId] = useState<string>();
 
   const resetForList = useCallback(() => {
     setAddingTask(false);
     setSettingsOpened(false);
     setClearingDone(false);
     setActionError(undefined);
+    setCompletedOccurrenceId(undefined);
   }, []);
 
   const run = async (action: () => Promise<unknown>) => {
@@ -39,9 +41,7 @@ export function useTaskActions(
     }
   };
 
-  const closeTask = () => {
-    if (data.checklist.isPending) return;
-    if (!allowNavigation()) return;
+  const dismissTask = () => {
     setAddingTask(false);
     setParams((current) => {
       const next = new URLSearchParams(current);
@@ -49,9 +49,14 @@ export function useTaskActions(
       return next;
     });
   };
+  const closeTask = () => {
+    if (data.checklist.isPending || data.remove.isPending || !allowNavigation()) return;
+    dismissTask();
+  };
 
   return {
     actionError,
+    completedOccurrenceId,
     dismissError: () => setActionError(undefined),
     resetForList,
     addingList,
@@ -104,7 +109,11 @@ export function useTaskActions(
     resetTaskUpdate: () => data.update.reset(),
     toggleDone: (task: Task, isDone: boolean) => {
       if (!confirmTaskCompletion(task, isDone)) return;
-      void run(() => data.update.mutateAsync({ id: task.id, data: { isDone } }));
+      setCompletedOccurrenceId(undefined);
+      void run(async () => {
+        await data.update.mutateAsync({ id: task.id, data: { isDone } });
+        if (isDone && task.recurrence?.state === 'active') setCompletedOccurrenceId(task.id);
+      });
     },
     toggleChecklistItem: (taskId: string, item: TaskChecklistItem, isDone: boolean) => {
       void run(() =>
@@ -123,11 +132,11 @@ export function useTaskActions(
       if (id) return data.update.mutateAsync({ id, data: changes ?? input });
       return data.create.mutateAsync(input);
     },
-    deleteTask: (id: string) => {
+    deleteTask: (task: Task) => {
       if (window.confirm(t.deleteConfirm))
         void run(async () => {
-          await data.remove.mutateAsync(id);
-          closeTask();
+          await data.remove.mutateAsync(task);
+          dismissTask();
         });
     },
     clearingDone,

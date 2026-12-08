@@ -116,7 +116,19 @@ export function TasksPage() {
   );
   const active = data.active;
   const visibleTasks = data.tasks.data ?? [];
-  const editedTask = visibleTasks.find((task) => task.id === taskId);
+  const removingTask = data.remove.isPending ? data.remove.variables : undefined;
+  const editedTask =
+    visibleTasks.find((task) => task.id === taskId) ??
+    (active && removingTask?.listId === active.id && removingTask.id === taskId ? removingTask : undefined);
+  const completed = visibleTasks.find((task) => task.id === actions.completedOccurrenceId && task.isDone)?.recurrence;
+  const successor = completed
+    ? visibleTasks.find(
+        (task) =>
+          task.recurrence?.seriesId === completed.seriesId &&
+          task.recurrence.sequence === completed.sequence + 1 &&
+          task.recurrence.state === 'active',
+      )
+    : undefined;
   const listMembers = active
     ? members.filter((member) => [active.ownerId, ...active.memberIds].includes(member.id))
     : [];
@@ -274,6 +286,12 @@ export function TasksPage() {
                 )
               ) : (
                 <>
+                  {successor?.dueDate && (
+                    <Text size="sm" role="status">
+                      Zadanie wykonane. Następne wystąpienie: {successor.dueDate.split('-').reverse().join('.')}
+                      {successor.dueTime ? `, ${successor.dueTime}` : ''}.
+                    </Text>
+                  )}
                   {visibleTasks.filter((task) => !task.isDone).map(row)}
                   {!visibleTasks.some((task) => !task.isDone) && <Text c="dimmed">{t.empty}</Text>}
                   <Group justify="space-between" className="tasks-done-heading">

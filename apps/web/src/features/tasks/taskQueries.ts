@@ -153,8 +153,8 @@ export function useTasks(listId?: string) {
   });
   const remove = useMutation({
     networkMode: 'always',
-    mutationFn: async (id: string) => {
-      await submit(id, { type: 'remove' });
+    mutationFn: async (task: Task) => {
+      await submit(task.id, { type: 'remove' });
     },
   });
   const clearDone = useMutation({

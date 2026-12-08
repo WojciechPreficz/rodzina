@@ -160,11 +160,16 @@ aplikacja podczas obsługi żądania.
   a odstęp po wykonaniu od lokalnej daty rzeczywistego zamknięcia. Zamknięcie
   atomowo zapisuje historię i tworzy jednego następcę, o ile reguła ma kolejny
   termin. Następca otrzymuje nowe kroki wzorca i wspólne względne przypomnienia.
+  Na liście zadań kolejne i wykonane wystąpienia mają osobne oznaczenia.
+  W edycji aktywnego wystąpienia dostępne są akcje pominięcia i zatrzymania serii.
 - Offline można wykonać pobrane wystąpienie. Kolejka zachowuje czas i wersje,
   a następca pojawia się po potwierdzeniu serwera i zapisie pełnego snapshotu.
   Anomalia czasu lub konflikt wymagają sprawdzenia. Zmiana reguły, pominięcie
   i zatrzymanie wymagają sieci. Cofnięcie zamknięcia jest warunkowe i zachowuje
-  historię. Starszy klient przekazuje zwykłe odhaczenie i używa czasu serwera.
+  historię. Zwykłe odhaczenie ze starszego klienta i usunięcie aktywnego
+  wystąpienia używają czasu serwera. Jeśli poprzednie zamknięcie zapisano
+  z czasem klienta nieznacznie wyprzedzającym serwer, te operacje mogą użyć
+  tego czasu jako dolnej granicy w ramach dopuszczalnej różnicy zegarów.
 
 ## Zakupy
 

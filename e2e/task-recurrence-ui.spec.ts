@@ -149,6 +149,9 @@ for (const native of [false, true])
       await expect(repeat.getByText(/Wykonano:/)).toBeVisible();
       await form.getByRole('button', { name: 'Anuluj', exact: true }).click();
       await expect(form).toHaveCount(0);
+      await expect(
+        page.getByRole('status').filter({ hasText: 'Zadanie wykonane. Następne wystąpienie:' }),
+      ).toBeVisible();
       const saved = await (await page.request.get(`/api/tasks/lists/${listId}/tasks?status=all`)).json();
       expect(saved.tasks).toHaveLength(2);
       const next = saved.tasks.find((entry: { isDone: boolean }) => !entry.isDone);
@@ -157,7 +160,11 @@ for (const native of [false, true])
         next.checklist.every((entry: { isDone: boolean; id: string }) => !entry.isDone && entry.id !== items[0].id),
       ).toBe(true);
       await expect(page.getByRole('article', { name: 'Wspólny wzorzec' }).getByText('Podzadania: 0 z 2')).toBeVisible();
+      await expect(
+        page.getByRole('article', { name: 'Wspólny wzorzec' }).getByText(/Kolejne wystąpienie/),
+      ).toBeVisible();
       await page.getByRole('link', { name: 'Wspólny wzorzec', exact: true }).click();
+      await expect(form.getByRole('button', { name: 'Usuń zadanie', exact: true })).toHaveCount(0);
       page.once('dialog', (dialog) => dialog.accept());
       await repeat.getByRole('button', { name: 'Pomiń wystąpienie' }).click();
       await expect(form).toHaveCount(0);

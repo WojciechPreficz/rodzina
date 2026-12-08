@@ -418,6 +418,37 @@ describe('task recurrence API', () => {
     },
   );
 
+  it.each(['delete', 'legacy completion'] as const)(
+    'accepts %s immediately after a closure from a client slightly ahead of the server',
+    async (action) => {
+      const seriesId = await configure();
+      const closedAt = now + 60_000;
+      const first = await complete(taskId, {
+        closedAt,
+        expectedSeriesVersion: 0,
+        expectedOccurrenceVersion: 0,
+      });
+      expect(first.statusCode, first.body).toBe(200);
+      const [active] = await tasks('open');
+      const url = `/api/tasks/${active!.id}`;
+      const clientClosure = await complete(active!.id, {
+        closedAt: now,
+        expectedSeriesVersion: 1,
+        expectedOccurrenceVersion: 0,
+      });
+      expect(clientClosure.statusCode, clientClosure.body).toBe(409);
+      expect(clientClosure.json().error.code).toBe('TASK_CLOSURE_TIME_REVIEW');
+
+      const result = action === 'delete' ? await write('DELETE', url) : await complete(active!.id);
+      expect(result.statusCode, result.body).toBe(200);
+      expect((await tasks('open'))[0]!.recurrence).toMatchObject({ sequence: 2, state: 'active' });
+      expect(await history(seriesId)).toEqual([
+        expect.objectContaining({ sequence: 0, closedAt, state: 'done' }),
+        expect.objectContaining({ sequence: 1, closedAt, state: action === 'delete' ? 'skipped' : 'done' }),
+      ]);
+    },
+  );
+
   it('rolls back the task, successor, reminders and operation record when history persistence fails', async () => {
     await configure();
     database.sqlite.exec(

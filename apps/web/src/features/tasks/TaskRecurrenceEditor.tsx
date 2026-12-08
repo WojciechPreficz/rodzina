@@ -220,10 +220,7 @@ function RecurrenceFields({
     <Paper component="section" withBorder p="md" aria-label="Powtarzaj" onChange={onDirty}>
       <Stack>
         <Text fw={600}>Powtarzaj</Text>
-        <Text size="sm">
-          Jedno aktywne zadanie. Zaległe czeka na wykonanie lub pominięcie. Kolejne powstaje po synchronizacji;
-          zamknięte APK nie pobiera zmian.
-        </Text>
+        <Text size="sm">Po wykonaniu lub pominięciu bieżącego wystąpienia kolejne pojawi się po synchronizacji.</Text>
         {disabled && (
           <Alert>
             Konfiguracja, pomijanie, zatrzymanie i historia wymagają połączenia. Wykonanie pobranego zadania działa
@@ -231,7 +228,21 @@ function RecurrenceFields({
           </Alert>
         )}
         {unknown && <Alert>Brak danych o cykliczności. Pobierz aktualne zadania przed konfiguracją.</Alert>}
-        {error && <Alert color="red">{error}</Alert>}
+        {error && (
+          <Alert color="red" role="alert">
+            {error}
+          </Alert>
+        )}
+        {series && active && (
+          <Group>
+            <Button variant="light" disabled={blocked} onClick={() => void write('skip')}>
+              Pomiń wystąpienie
+            </Button>
+            <Button variant="light" color="red" disabled={blocked} onClick={() => void write('stop')}>
+              Zatrzymaj serię
+            </Button>
+          </Group>
+        )}
         <Select
           label="Powtarzanie"
           value={mode}
@@ -359,14 +370,6 @@ function RecurrenceFields({
               {series.state === 'active' ? 'aktywna' : series.state === 'ended' ? 'zakończona' : 'zatrzymana'}. Wzorcowa
               checklista: {series.template.checklist?.length ?? 0} kroków.
             </Text>
-            <Group>
-              <Button variant="light" disabled={blocked} onClick={() => void write('skip')}>
-                Pomiń wystąpienie
-              </Button>
-              <Button variant="light" color="red" disabled={blocked} onClick={() => void write('stop')}>
-                Zatrzymaj serię
-              </Button>
-            </Group>
             <Button
               variant="subtle"
               disabled={disabled || busy}

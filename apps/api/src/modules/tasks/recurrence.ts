@@ -87,20 +87,22 @@ export function createTaskRecurrenceService(database: DatabaseConnection) {
     if (series.version !== versions.expectedVersion || current.version !== versions.expectedOccurrenceVersion)
       conflict();
   }
-  function close(familyId: string, actorId: string, task: TaskRow, state: 'done' | 'skipped', actualAt: number) {
+  function close(familyId: string, actorId: string, task: TaskRow, state: 'done' | 'skipped', clientClosedAt?: number) {
     const current = occurrence(task.id);
     if (!current || current.state !== 'active') return;
     const series = getSeries(familyId, actorId, current.seriesId);
     if (series.state !== 'active') conflict();
     const previous = seriesRepository.lastClosure(series.id);
     const now = Date.now();
+    // A previous client closure can be slightly ahead of the server within the allowed clock skew.
+    const actualAt = clientClosedAt ?? Math.max(now, previous?.closedAt ?? now);
     const next = nextTaskOccurrence(series.rule, current.plannedDate, {
       actualAt,
       receivedAt: now,
       createdAt: task.createdAt,
       previousClosedAt: previous?.closedAt ?? null,
     });
-    if (next.status === 'review' || now < series.updatedAt)
+    if (next.status === 'review' || now < series.updatedAt || (clientClosedAt === undefined && now < task.createdAt))
       throw new ApiError(409, 'TASK_CLOSURE_TIME_REVIEW', 'Czas zamknięcia zadania wymaga sprawdzenia.');
     seriesRepository.updateOccurrence(familyId, task.id, {
       state,
@@ -329,8 +331,7 @@ export function createTaskRecurrenceService(database: DatabaseConnection) {
           expectedVersion: data.expectedSeriesVersion!,
           expectedOccurrenceVersion: data.expectedOccurrenceVersion,
         });
-      if (data.isDone === true && current.state === 'active')
-        close(familyId, actorId, updated, 'done', data.closedAt ?? Date.now());
+      if (data.isDone === true && current.state === 'active') close(familyId, actorId, updated, 'done', data.closedAt);
       else if (data.isDone === false && current.state !== 'active') undo(familyId, actorId, previous);
       else if (
         Object.keys(data).some(
@@ -343,7 +344,7 @@ export function createTaskRecurrenceService(database: DatabaseConnection) {
         bumpTaskOccurrence(database, familyId, previous.id);
     },
     beforeDelete(familyId: string, actorId: string, task: TaskRow) {
-      close(familyId, actorId, task, 'skipped', Date.now());
+      close(familyId, actorId, task, 'skipped');
     },
   };
 }
