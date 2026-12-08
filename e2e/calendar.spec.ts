@@ -169,16 +169,44 @@ test('creates an event on the day clicked in the web month view', async ({ page,
   const date = '2026-12-05';
   await calendar.getByLabel('Wybierz datę').fill('2026-12-08');
   const form = page.getByRole('form', { name: 'Dodaj wydarzenie' });
+  const day = calendar.getByRole('button', { name: /\b5 grudnia 2026$/ });
+  await expect(day).toHaveCSS('caret-color', 'rgba(0, 0, 0, 0)');
   if (testInfo.project.name === 'desktop') {
-    const day = calendar.getByRole('button', { name: /^Dodaj wydarzenie, .*\b5 grudnia 2026$/ });
+    const twoDigitDay = calendar.getByRole('button', { name: /^Dodaj wydarzenie, .*\b10 grudnia 2026$/ });
+    await expect(twoDigitDay).toHaveText('10');
+    await expect
+      .poll(() =>
+        twoDigitDay.evaluate((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button);
+          const rects = Array.from(range.getClientRects());
+          const label = range.getBoundingClientRect();
+          const bounds = button.getBoundingClientRect();
+          return (
+            rects.length > 0 &&
+            Math.max(...rects.map((rect) => rect.top)) < Math.min(...rects.map((rect) => rect.bottom)) &&
+            label.left >= bounds.left - 0.5 &&
+            label.right <= bounds.right + 0.5
+          );
+        }),
+      )
+      .toBe(true);
     await day.press('Enter');
     await expect(form.getByLabel(/^Data/)).toHaveValue(date);
     await form.getByRole('button', { name: 'Anuluj' }).click();
     await calendar.locator(`.sx__month-grid-day[data-date="${date}"]`).click({ position: { x: 10, y: 50 } });
   } else {
-    await calendar.getByRole('button', { name: /\b5 grudnia 2026/ }).click();
+    await day.click();
   }
   await expect(form.getByLabel(/^Data/)).toHaveValue(date);
+  const back = page.getByRole('button', { name: 'Wróć do kalendarza', exact: true });
+  await back.hover();
+  const horizontalOffset = await back.evaluate((button) => {
+    const bounds = button.getBoundingClientRect();
+    const label = button.querySelector('.mantine-Button-label')!.getBoundingClientRect();
+    return Math.abs(label.left + label.right - bounds.left - bounds.right) / 2;
+  });
+  expect(horizontalOffset).toBeLessThan(1);
   await form.getByLabel(/^Tytuł/).fill('Spotkanie 5 grudnia');
   await form.getByRole('button', { name: 'Zapisz', exact: true }).click();
   await expect(calendar.getByLabel('Wybierz datę')).toHaveValue(date);

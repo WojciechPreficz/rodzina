@@ -181,6 +181,16 @@
 .family-calendar[data-create-on-day] .sx__month-grid-day {
   cursor: pointer;
 }
+.family-calendar[data-create-on-day] .sx__month-grid-day__header,
+.family-calendar[data-create-on-day] .sx__month-agenda-wrapper:not(.sx__week-agenda-wrapper) .sx__month-agenda-day {
+  caret-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.family-calendar button.sx__month-grid-day__header-date {
+  padding: 0;
+  white-space: nowrap;
+}
 .family-calendar button.sx__month-grid-day__header-date:hover {
   box-shadow: inset 0 0 0 1px currentColor;
 }

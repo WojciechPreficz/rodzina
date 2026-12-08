@@ -3,6 +3,8 @@
 }
 .event-back {
   align-self: flex-start;
+}
+:where(.android-insets) .event-back {
   padding-left: 0;
 }
 .event-form-grid,
