@@ -1,9 +1,15 @@
 import { MantineProvider } from '@mantine/core';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
+import type { CalendarConfig } from '@schedule-x/calendar';
+import { Temporal } from 'temporal-polyfill';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { CalendarPage } from './CalendarPage.js';
+
+const state = vi.hoisted(() => ({ readOnly: false }));
+
 vi.mock('../notifications/index.js', () => ({ NotificationBanner: () => null }));
 vi.mock('../meals/index.js', () => ({ TodayMeal: () => null }));
 
@@ -18,9 +24,25 @@ vi.mock('../family/index.js', () => ({
     isPending: false,
   }),
 }));
-vi.mock('@schedule-x/react', () => ({ useCalendarApp: () => ({}), ScheduleXCalendar: () => <div /> }));
+vi.mock('@schedule-x/react', () => ({
+  useCalendarApp: (config: CalendarConfig) => useState(config)[0],
+  ScheduleXCalendar: ({ calendarApp }: { calendarApp: CalendarConfig }) => (
+    <button
+      type="button"
+      className="sx__month-grid-day"
+      onClick={(event) =>
+        calendarApp.callbacks?.onClickDate?.(
+          Temporal.PlainDate.from('2026-12-05'),
+          Object.defineProperty(new UIEvent('click'), 'currentTarget', { value: event.currentTarget }),
+        )
+      }
+    >
+      5 grudnia
+    </button>
+  ),
+}));
 vi.mock('./calendarQueries.js', () => ({
-  useCalendarReadOnly: () => false,
+  useCalendarReadOnly: () => state.readOnly,
   calendarOnlineHint: 'Dostępne po połączeniu z internetem',
   useOccurrences: () => ({
     coverage: 'complete',
@@ -41,6 +63,7 @@ vi.mock('./calendarQueries.js', () => ({
 }));
 
 beforeEach(() => {
+  state.readOnly = false;
   localStorage.clear();
   vi.stubGlobal(
     'matchMedia',
@@ -61,6 +84,25 @@ afterEach(() => {
 });
 
 describe('calendar creation modes', () => {
+  it('prefills the clicked day once the calendar allows writing', () => {
+    const calendar = () => (
+      <MantineProvider env="test">
+        <MemoryRouter>
+          <CalendarPage />
+        </MemoryRouter>
+      </MantineProvider>
+    );
+    state.readOnly = true;
+    const { rerender } = render(calendar());
+    fireEvent.click(screen.getByRole('button', { name: '5 grudnia' }));
+    expect(screen.queryByRole('form', { name: 'Dodaj wydarzenie' })).not.toBeInTheDocument();
+
+    state.readOnly = false;
+    rerender(calendar());
+    fireEvent.click(screen.getByRole('button', { name: '5 grudnia' }));
+    expect(screen.getByLabelText(/^Data/)).toHaveValue('2026-12-05');
+  });
+
   it.each(['Jednorazowe', 'Powtarzające się', 'Odległy termin'])('opens the full %s form from the calendar', (mode) => {
     render(
       <MantineProvider env="test">

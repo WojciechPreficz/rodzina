@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+test.use({ hasTouch: true });
+
 test('navigates calendar periods with touch while preserving taps and vertical scrolling', async ({
   page,
   baseURL,
@@ -26,7 +28,6 @@ test('navigates calendar periods with touch while preserving taps and vertical s
     ),
   ).toBeVisible();
   const client = await page.context().newCDPSession(page);
-  await client.send('Emulation.setTouchEmulationEnabled', { enabled: true });
   const gesture = async (
     dx: number,
     dy = 0,
@@ -51,7 +52,8 @@ test('navigates calendar periods with touch while preserving taps and vertical s
     await gesture(-100);
     await expect(input).toHaveValue(initial);
   } else {
-    for (const view of ['Miesiąc', 'Tydzień', 'Dzień']) {
+    await input.fill('2026-12-08');
+    for (const view of ['Tydzień', 'Dzień', 'Miesiąc']) {
       await calendar.getByRole('button', { name: `Wybierz widok ${view}`, exact: true }).click();
       const viewSelector =
         view === 'Dzień'
@@ -61,16 +63,16 @@ test('navigates calendar periods with touch while preserving taps and vertical s
             : '.sx__month-agenda-wrapper:not(.sx__week-agenda-wrapper)';
       await expect(calendar.locator(viewSelector).first()).toBeVisible();
       if (view !== 'Dzień') {
-        const beforeTap = await input.inputValue();
-        const day = calendar
-          .locator('.sx__month-agenda-day:not(.sx__month-agenda-day--active):not(.is-leading-or-trailing)')
-          .first();
-        const label = await day.getAttribute('aria-label');
-        await gesture(0, 0, day);
-        await expect(input).not.toHaveValue(beforeTap);
-        await expect(calendar.getByRole('button', { name: label!, exact: true })).toHaveClass(
-          /sx__month-agenda-day--active/,
-        );
+        const dayNumber = view === 'Miesiąc' ? '05' : '07';
+        const day = calendar.getByRole('button', { name: `${Number(dayNumber)} grudnia 2026`, exact: true });
+        await day.tap();
+        if (view === 'Miesiąc') {
+          const form = page.getByRole('form', { name: 'Dodaj wydarzenie' });
+          await expect(form).toBeVisible();
+          await form.getByRole('button', { name: 'Anuluj' }).click();
+        }
+        await expect(input).toHaveValue(`2026-12-${dayNumber}`);
+        await expect(day).toHaveClass(/sx__month-agenda-day--active/);
       }
       const before = await input.inputValue();
       await gesture(-100);
@@ -79,9 +81,11 @@ test('navigates calendar periods with touch while preserving taps and vertical s
       await expect(input).toHaveValue(before);
       await gesture(0, -80);
       await expect(input).toHaveValue(before);
-      // A short movement can synthesize a tap, so keep it on the already selected day.
-      await gesture(-15, 0, calendar.locator('.sx__month-agenda-day--active, .sx__time-grid-day').first());
-      await expect(input).toHaveValue(before);
+      if (view !== 'Miesiąc') {
+        // A short movement can synthesize a tap, so keep it on the already selected day.
+        await gesture(-15, 0, calendar.locator('.sx__month-agenda-day--active, .sx__time-grid-day').first());
+        await expect(input).toHaveValue(before);
+      }
       await page.screenshot({ path: testInfo.outputPath(`calendar-${view}.png`) });
     }
   }

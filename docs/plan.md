@@ -40,6 +40,9 @@ Ręczne próby WWW do potwierdzenia według DEVELOPMENT.md.
 
 Jawna deklaracja idempotencji mutacji API — zweryfikowane lokalnie, oczekuje na CI.
 
+Dodawanie wydarzeń przez kliknięcie dnia w widoku miesiąca WWW — zweryfikowane
+lokalnie, oczekuje na CI.
+
 Publiczne API zakupów dla eksportu obiadów i reguła granic importów — zweryfikowane lokalnie, oczekuje na CI.
 
 A-2: publiczny kontrakt modułów offline, migracja zakupów w module i snapshot zakupów w wersji 2.

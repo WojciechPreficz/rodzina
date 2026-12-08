@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Alert, Box, Button, Group, Loader, Stack, Switch, Text } from '@mantine/core';
 import { ScheduleXCalendar, useCalendarApp } from '@schedule-x/react';
 import {
@@ -37,14 +37,40 @@ import { isHolidayRangeSupported, polishHolidaysInRange, type PolishHoliday } fr
 import { holidayCalendars, holidaysToScheduleX, readHolidayLayers, saveHolidayLayers } from './holidayLayers.js';
 import { HolidayDetails } from './HolidayDetails.js';
 import { PhotoEventPreview } from './PhotoEventPreview.js';
+import { isAndroid } from '../../platform.js';
 
 const text = labels.calendarUi;
+const MonthGridDateContext = createContext({ canCreate: false, today: '' });
+
+function MonthGridDate({ jsDate }: { jsDate: Date }) {
+  const { canCreate, today } = useContext(MonthGridDateContext);
+  const date = Temporal.PlainDate.from({
+    year: jsDate.getFullYear(),
+    month: jsDate.getMonth() + 1,
+    day: jsDate.getDate(),
+  });
+  const isToday = date.toString() === today;
+  const className = `sx__month-grid-day__header-date${isToday ? ' sx__is-today' : ''}`;
+  if (!canCreate) return <span className={className}>{date.day}</span>;
+  return (
+    <button
+      type="button"
+      className={`sx__button ${className}`}
+      aria-label={`${text.add}, ${date.toLocaleString('pl-PL', { dateStyle: 'full' })}`}
+      aria-current={isToday ? 'date' : undefined}
+    >
+      {date.day}
+    </button>
+  );
+}
+
 // The adapter destroys the calendar when this object changes identity.
 const calendarComponents = {
   headerContent: CalendarHeader,
   monthAgendaEvent: CalendarAgendaEvent,
   weekAgendaEvent: CalendarAgendaEvent,
 };
+const webCalendarComponents = { ...calendarComponents, monthGridDate: MonthGridDate };
 
 function createMobileWeekView() {
   const view = createViewWeekAgenda();
@@ -68,7 +94,7 @@ function CalendarView({
   setDate: (date: string) => void;
   selected: string[];
   setSelected: Dispatch<SetStateAction<string[]>>;
-  onCreate: () => void;
+  onCreate: (date?: string) => void;
   onPhoto: () => void;
 }) {
   const navigate = useNavigate();
@@ -78,6 +104,13 @@ function CalendarView({
   const [swipe] = useState(() => createCalendarSwipePlugin());
   const occurrences = useOccurrences(range);
   const readOnly = useCalendarReadOnly();
+  const android = isAndroid();
+  const canCreateOnDay = !android && !readOnly;
+  const createOnDay = useRef<((date: string) => void) | undefined>(undefined);
+  useEffect(() => {
+    // Schedule X keeps the callbacks registered when the calendar is created.
+    createOnDay.current = canCreateOnDay ? onCreate : undefined;
+  }, [canCreateOnDay, onCreate]);
   const [layers, setLayers] = useState(readHolidayLayers);
   const [holidayDetails, setHolidayDetails] = useState<PolishHoliday | null>(null);
   const calendar = useCalendarApp({
@@ -94,6 +127,14 @@ function CalendarView({
       onRangeUpdate: ({ start, end }) =>
         setRange({ from: start.toPlainDate().toString(), to: end.toPlainDate().toString() }),
       onSelectedDateUpdate: (selectedDate) => setDate(selectedDate.toString()),
+      onClickDate: (day, event) => {
+        if (event?.currentTarget instanceof HTMLElement && event.currentTarget.matches('.sx__month-grid-day'))
+          createOnDay.current?.(day.toString());
+      },
+      onClickAgendaDate: (day, event) => {
+        if (event?.currentTarget instanceof HTMLElement && !event.currentTarget.closest('.sx__week-agenda-wrapper'))
+          createOnDay.current?.(day.toString());
+      },
       onEventClick: (event) => {
         if (event.holiday) setHolidayDetails(event.holiday as PolishHoliday);
         else navigate(eventUrl(String(event.eventId), String(event.occurrenceDate)));
@@ -124,7 +165,7 @@ function CalendarView({
               aria-label={text.add}
               disabled={readOnly}
               title={readOnly ? calendarOnlineHint : undefined}
-              onClick={onCreate}
+              onClick={() => onCreate()}
             >
               <span aria-hidden="true" className="calendar-add-icon">
                 ＋
@@ -204,8 +245,13 @@ function CalendarView({
           </Button>
         </Alert>
       )}
-      <div className="family-calendar">
-        <ScheduleXCalendar calendarApp={calendar} customComponents={calendarComponents} />
+      <div className="family-calendar" data-create-on-day={canCreateOnDay || undefined}>
+        <MonthGridDateContext.Provider value={{ canCreate: canCreateOnDay, today: todayInTimezone(timezone) }}>
+          <ScheduleXCalendar
+            calendarApp={calendar}
+            customComponents={android ? calendarComponents : webCalendarComponents}
+          />
+        </MonthGridDateContext.Provider>
       </div>
       {occurrences.coverage === 'complete' &&
         !occurrences.error &&
@@ -231,6 +277,7 @@ export function CalendarPage() {
   const [selectedDate, setDate] = useState<string>();
   const date = selectedDate ?? todayInTimezone(family?.timezone ?? 'Europe/Warsaw');
   const creating = location.state?.calendarCreate === true;
+  const createDate = location.state?.calendarCreateDate as string | undefined;
   const photo = location.state?.calendarPhoto === true;
   const editing = creating || photo;
   const scrollPosition = useRef(0);
@@ -289,7 +336,7 @@ export function CalendarPage() {
         ) : creating ? (
           <CreateEventView
             members={members.data}
-            initialDate={date}
+            initialDate={createDate ?? date}
             timezone={family.timezone}
             onClose={() => {
               void navigate(-1);
@@ -304,9 +351,12 @@ export function CalendarPage() {
             setDate={setDate}
             selected={selected}
             setSelected={setSelected}
-            onCreate={() => {
+            onCreate={(eventDate) => {
               scrollPosition.current = window.scrollY;
-              void navigate(`${location.pathname}${location.search}`, { state: { calendarCreate: true } });
+              if (eventDate) setDate(eventDate);
+              void navigate(`${location.pathname}${location.search}`, {
+                state: { calendarCreate: true, calendarCreateDate: eventDate },
+              });
             }}
             onPhoto={() => {
               scrollPosition.current = window.scrollY;

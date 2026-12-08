@@ -120,6 +120,9 @@ aplikacja podczas obsługi żądania.
 
 ## Kalendarz
 
+- W widoku miesiąca WWW kliknięcie dnia otwiera formularz wydarzenia
+  z wybraną datą, jeśli kalendarz pozwala na zapis. W APK dotknięcie dnia
+  w agendzie ustawia datę dla przycisku „Dodaj wydarzenie”.
 - Wydarzenie jednorazowe bez godziny jest wpisem przypisanym do daty. Godzina
   bez podanej długości zachowuje początek bez wyświetlanego czasu końca.
   Wydarzenia odległe, serie i wystąpienia mają osobne reguły czasu.

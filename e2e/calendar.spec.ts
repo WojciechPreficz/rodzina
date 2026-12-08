@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { Temporal } from 'temporal-polyfill';
+import { installNativeTransport } from './nativeTransport.js';
 
 test('filters events by clicking member buttons', async ({ page, baseURL }, testInfo) => {
   const headers = { Origin: baseURL! };
@@ -150,6 +151,65 @@ test('creates a single event and opens its deep link after reload and login', as
   await expect(page).toHaveURL(/\/kalendarz$/);
   await page.goto(detailsUrl);
   await expect(page.getByRole('status')).toHaveText('Tego wydarzenia już nie ma');
+});
+
+test('creates an event on the day clicked in the web month view', async ({ page, baseURL }, testInfo) => {
+  const registration = await page.request.post('/api/test/families', {
+    headers: { Origin: baseURL! },
+    data: {
+      familyName: 'Kalendarz WWW',
+      displayName: 'Anna',
+      email: `calendar-day-${testInfo.project.name}@example.com`,
+      password: 'password123',
+    },
+  });
+  expect(registration.ok()).toBe(true);
+  await page.goto('/kalendarz');
+  const calendar = page.locator('.family-calendar');
+  const date = '2026-12-05';
+  await calendar.getByLabel('Wybierz datę').fill('2026-12-08');
+  const form = page.getByRole('form', { name: 'Dodaj wydarzenie' });
+  if (testInfo.project.name === 'desktop') {
+    const day = calendar.getByRole('button', { name: /^Dodaj wydarzenie, .*\b5 grudnia 2026$/ });
+    await day.press('Enter');
+    await expect(form.getByLabel(/^Data/)).toHaveValue(date);
+    await form.getByRole('button', { name: 'Anuluj' }).click();
+    await calendar.locator(`.sx__month-grid-day[data-date="${date}"]`).click({ position: { x: 10, y: 50 } });
+  } else {
+    await calendar.getByRole('button', { name: /\b5 grudnia 2026/ }).click();
+  }
+  await expect(form.getByLabel(/^Data/)).toHaveValue(date);
+  await form.getByLabel(/^Tytuł/).fill('Spotkanie 5 grudnia');
+  await form.getByRole('button', { name: 'Zapisz', exact: true }).click();
+  await expect(calendar.getByLabel('Wybierz datę')).toHaveValue(date);
+  await page.getByText('Spotkanie 5 grudnia', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Spotkanie 5 grudnia' })).toBeVisible();
+  await expect(page).toHaveURL(/\?data=2026-12-05$/);
+});
+
+test('selects the day before opening the Android event form', async ({ page, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'Android uses the narrow month view.');
+  await installNativeTransport(page);
+  const registration = await page.request.post('/api/test/families', {
+    headers: { Origin: baseURL! },
+    data: {
+      familyName: 'Kalendarz Android',
+      displayName: 'Anna',
+      email: 'calendar-day-android@example.com',
+      password: 'password123',
+    },
+  });
+  expect(registration.ok()).toBe(true);
+  await page.goto('/kalendarz');
+  const calendar = page.locator('.family-calendar');
+  const datePicker = calendar.getByLabel('Wybierz datę');
+  await datePicker.fill('2026-12-08');
+  await calendar.getByRole('button', { name: /\b5 grudnia 2026/ }).click();
+  await expect(datePicker).toHaveValue('2026-12-05');
+  const form = page.getByRole('form', { name: 'Dodaj wydarzenie' });
+  await expect(form).toHaveCount(0);
+  await page.getByRole('button', { name: 'Dodaj wydarzenie', exact: true }).click();
+  await expect(form.getByLabel(/^Data/)).toHaveValue('2026-12-05');
 });
 
 for (const today of ['2026-10-15', '2026-10-26']) {
